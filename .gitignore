@@ -1,0 +1,30 @@
+# Local-only working docs
+CLAUDE.md
+PLAN.md
+notes/
+.claude/
+
+# Secrets / environment
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# RL training artifacts (keep figures/CSVs in results/, ignore model binaries and logs)
+results/models/
+results/tensorboard/
+*.zip

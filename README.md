@@ -1,0 +1,1 @@
+This repository documents my journey learning reinforcement learning through implementation. Rather than attempting to build a state-of-the-art system, the goal is to develop deep intuition about how reward design, policy optimization, and evaluation influence the behavior of AI systems. Each design decision favors clarity and understanding over complexity.
