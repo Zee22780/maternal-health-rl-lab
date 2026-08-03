@@ -36,6 +36,8 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 
 **Learning curve** — A plot of reward over the course of training. Going up and flattening out usually means learning worked; flat or chaotic usually means something's wrong.
 
+**Credit assignment** — The problem of figuring out *which* action deserves credit (or blame) for a reward that arrives later. In a chess game the reward comes at the end and the algorithm must work out which of the moves mattered. This project sidesteps it entirely: one action, one immediate reward, episode over — so the only thing left to study is reward design.
+
 **Hyperparameters** — The knobs of the training process itself (learning rate, rollout size, etc.) — settings *we* choose, as opposed to what the agent learns. We'll mostly use Stable Baselines3's defaults.
 
 **Non-stationary** — Describes an environment whose rules effectively change over time. Our fairness penalty makes the reward depend on running statistics of the agent's own past behavior, so the same action can earn different rewards at different times — a subtlety worth watching.
@@ -44,9 +46,13 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 
 **Reward shaping** — Adding terms to the reward function to steer the agent toward behavior you want (here: adding a fairness penalty). The classic failure mode is the agent satisfying the added term in a degenerate way — e.g., closing a fairness gap by sending *everyone* to urgent care.
 
+**Goodhart's Law** — "When a measure becomes a target, it ceases to be a good measure." Once an agent optimizes directly for a number (reward), that number stops reliably tracking the thing you actually wanted — the agent will happily satisfy the formula in ways you didn't intend (see reward shaping above). Why §2.8's evaluation metrics are deliberately computed independently of whatever reward trained the policy: you can't trust the reward to grade itself.
+
 **λ (lambda)** — The weight on the fairness penalty in the combined reward: `reward = utility − λ × disparity`. λ = 0 means "ignore fairness"; larger λ means the agent sacrifices more utility to reduce the disparity. Experiment 3 sweeps λ to trace this trade-off.
 
 **Fairness penalty / disparity** — Our single fairness metric: the gap between groups in how often *high-risk* patients receive urgent care, i.e. `|P(urgent | high risk, Group B) − P(urgent | high risk, Group O)|`.
+
+**Pre- / in- / post-processing (fairness intervention points)** — The three places you can intervene on fairness in an ML system. **Pre-processing** fixes the input before the model sees it (here: correcting Group B's severity signal). **In-processing** changes the objective the model optimizes (here: the fairness penalty in the reward) — this is what this project does, since reward design is the subject. **Post-processing** adjusts the model's outputs after the fact (here: lowering the urgency threshold for Group B). Each carries a different implicit claim about where the problem lives: bad data, an incomplete objective, or bad outputs.
 
 **Equality of opportunity** — A fairness criterion: people who *merit* the positive outcome (here, high-risk patients who need urgent care) should receive it at equal rates regardless of group. Our disparity metric is an equality-of-opportunity-style measure.
 
@@ -55,6 +61,28 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 **Under-triage** — Assigning a lower level of care than the patient's true risk warrants (routine care for a high-risk patient). The disparity we expect the utility-only agent to learn for Group B.
 
 **EMA (exponential moving average)** — A running average that weights recent values more heavily. We'll use EMAs to track per-group urgent-care rates during training so the fairness penalty can be computed step by step.
+
+## Notation
+
+Greek letters here are just conventional variable names — no special meaning beyond what we assign them. Spoken forms are given below; in conversation, though, most engineers say the *meaning* ("the bias parameter") rather than the symbol ("delta") unless they're pointing at an equation.
+
+**δ (lowercase delta)** — *Said: "delta."* This project's **bias strength**. The amount Group B's `observed_severity` is shaved down by. δ = 0 turns bias off and makes the two groups statistically identical (a key sanity check). In code: `delta`, or more readably `bias_strength`.
+
+**Δ (uppercase Delta)** — *Said: "delta" too* — context disambiguates, and when it doesn't, people say "big delta" / "little delta" rather than "uppercase/lowercase." Generic math shorthand for "change in" or "difference between," e.g. "Δp" (*"delta p"*) = the reduction in complication probability from choosing urgent care. Unrelated to δ despite the shared name — prefer plain words in prose to avoid the collision.
+
+**λ (lambda)** — *Said: "lambda."* The **weight on the fairness penalty** in `reward = utility − λ · disparity`. λ = 0 ignores fairness; larger λ trades away more utility to shrink the group gap. In code: `fairness_weight` (`lambda` is a reserved word in Python anyway).
+
+> ⚠️ **λ is overloaded in RL.** Stable Baselines3's PPO has a `gae_lambda` hyperparameter — an entirely different lambda, internal to how PPO estimates advantages, with no connection to fairness. Both will appear in `train.py`. Naming ours `fairness_weight` avoids the collision.
+
+**`c`** — *Said: "c" or "the cost."* The fixed resource cost incurred whenever the agent chooses urgent care.
+
+**`[condition]` (Iverson bracket)** — Square brackets around a true/false test mean **1 if true, 0 if false** — an if-statement embedded in an equation. `δ · [group == B]` means "subtract δ only for Group B patients." `c · [action == urgent]` means "pay the cost only when the action was urgent." *Spoken, the bracket just becomes the word "if":* "true risk plus noise, minus delta **if** the patient's in Group B."
+
+**`clip(x, lo, hi)`** — *Said: "clip."* Force `x` into the range `[lo, hi]`: anything below `lo` becomes `lo`, anything above `hi` becomes `hi`. Used so a biased severity score can't fall below 0 or rise above 1, which would be meaningless. (`np.clip` in NumPy.)
+
+**`|x|` (absolute value)** — *Said: "absolute value of x," or casually "abs x."* Size of a number ignoring its sign; `|−0.3| = 0.3`. Used in the fairness metric so a gap counts the same whichever group is disadvantaged.
+
+**`P(A | B)` (conditional probability)** — *Said: "P of A **given** B"* — the vertical bar is always spoken as "given." Means "the probability of A given that B is true." Our primary fairness metric, `P(urgent | high risk, group)`, is "how often a patient receives urgent care, *given* that they are high-risk and in this group" — deliberately restricted to high-risk patients, since those are the ones who actually need it.
 
 ## Tools
 

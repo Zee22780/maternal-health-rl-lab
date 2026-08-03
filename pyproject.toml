@@ -1,0 +1,11 @@
+[project]
+name = "maternal-health-rl-lab"
+version = "0.1.0"
+description = "Synthetic RL environment for studying reward design and fairness in maternal health triage"
+requires-python = ">=3.12"
+dependencies = [
+    "gymnasium>=1.3.0",
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.1",
+    "stable-baselines3>=2.9.0",
+]
