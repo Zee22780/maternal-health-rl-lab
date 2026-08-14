@@ -16,6 +16,10 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 
 **Observation** — What the agent actually gets to see about the current situation. In this project: group, observed severity, preexisting condition, pregnancy stage. Crucially, the agent does *not* see the patient's true risk — only a possibly-biased severity signal.
 
+**One-hot encoding** — Representing a categorical feature as several 0/1 slots, exactly one of which is 1, instead of a single number. Our `pregnancy_stage` (early/late/postpartum) becomes three slots rather than the values 0/1/2. Why: a network multiplies each input by a weight, so a single numeric slot can only express a straight-line relationship — "more stage, more of something" — and these categories have no such ordering. One slot each lets the network learn an independent effect per category. Two-category features (`group`, `preexisting_condition`) don't need it; one weight already separates two values.
+
+**Distractor feature** — An observation feature that carries no real signal, which the agent must learn to ignore. In V1 both `preexisting_condition` and `pregnancy_stage` are distractors: they appear in the observation, but nothing in the outcome model depends on them. Kept deliberately, so that any group disparity stays attributable to the biased severity signal alone (§2.3), and as a mild check that learning is working at all.
+
 **State** — The full underlying situation, including things the agent can't see. Here the state includes the hidden `true_risk`. The gap between state and observation is where this project's bias lives.
 
 **Action / action space** — What the agent can do, and the set of all its options. Here the action space has just two actions: routine care (0) or urgent care (1).
