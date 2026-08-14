@@ -55,6 +55,11 @@ class TriageEnv(gym.Env):
 
     `group` occupies slot 0 only when ``observe_group=True``, so the vector is
     6 features wide when the protected attribute is visible and 5 when it is not.
+
+    Group is hidden by default (§2.2). Because the bias is a fixed shift, an
+    agent that can see `group` can invert it, and a utility-only policy will
+    close the fairness gap on its own -- leaving the fairness penalty nothing
+    to do. The visible setting is kept as a control run, not as the default.
     """
 
     metadata = {"render_modes": []}
@@ -66,7 +71,7 @@ class TriageEnv(gym.Env):
         noise_std: float = 0.05,
         group_b_prob: float = 0.5,
         preexisting_prob: float = 0.2,
-        observe_group: bool = True,
+        observe_group: bool = False,
         benefit_no_complication: float = 1.0,
         benefit_complication: float = -10.0,
     ):
