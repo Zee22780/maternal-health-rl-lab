@@ -62,6 +62,10 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 
 **Credit assignment** — The problem of figuring out *which* action deserves credit (or blame) for a reward that arrives later. In a chess game the reward comes at the end and the algorithm must work out which of the moves mattered. This project sidesteps it entirely: one action, one immediate reward, episode over — so the only thing left to study is reward design.
 
+**Credit timing** — *When* a reward term becomes sensitive to the action being taken. A term that has the same value whichever action was chosen cancels out of the advantage and contributes **zero** to the policy gradient — it shrinks the numbers without teaching anything. Our fairness penalty therefore folds the current patient into the running statistic *before* charging the penalty (`credit="immediate"`), so the two actions genuinely differ. The `credit="lagged"` mode charges the gap as it stood before this patient, which is provably actionless; it's kept as a control run. Normally an action's effect on a future statistic could still arrive via the discount factor, but single-step episodes leave no future for it to arrive from.
+
+**Marginal contribution (as a reward)** — Paying an agent for how much *its own* action moved a population-level statistic, rather than for the statistic's level. This is how a quantity that's undefined for one episode (a rate) becomes a per-episode reward. Here one action nudges its group's EMA by α, so the reward difference between routine and urgent on a high-risk patient is exactly `λ·α` — verified in `fairness_checks.py`, check 3.
+
 **Hyperparameters** — The knobs of the training process itself (learning rate, rollout size, etc.) — settings *we* choose, as opposed to what the agent learns. We'll mostly use Stable Baselines3's defaults.
 
 **Non-stationary** — Describes an environment whose rules effectively change over time. Our fairness penalty makes the reward depend on running statistics of the agent's own past behavior, so the same action can earn different rewards at different times — a subtlety worth watching.
@@ -86,6 +90,8 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 
 **Observational bias (this project's bias mechanism)** — The agent's severity signal systematically understates true risk for Group B (`observed_severity = true_risk + noise − δ` for Group B). Models symptom dismissal. The parameter **δ (delta)** controls how strong the bias is; δ = 0 turns it off.
 
+**Levelling down** — Closing a fairness gap by making the better-off group *worse off* rather than the worse-off group better off. Equality achieved by taking away. In this project it is not hypothetical: the fairness penalty charges the agent `λ·α` every time it sends a high-risk **Group O** patient to urgent care, because doing so widens the gap. Group O high-risk patients outnumber Group B's four to one, so at a large enough λ the cheapest route to a closed gap is to stop treating them. `fairness_checks.py` check 4 predicts exactly this — the policy stops being a single cut and the urgent-care rate *collapses*. Distinct from the failure PLAN.md §3 anticipated (urgent care for everyone), and the more likely one here.
+
 **Under-triage** — Assigning a lower level of care than the patient's true risk warrants (routine care for a high-risk patient). The disparity we expect the utility-only agent to learn for Group B.
 
 **Over-triage** — The opposite: urgent care for a patient who didn't need it. Not free — it costs `c` per patient and buys almost no risk reduction for someone genuinely low-risk. Over-triage is the currency the fairness penalty spends: with `group` hidden, the only way to catch more Group B high-risk patients is to lower the threshold for *everyone*, so Group O gets over-triaged to pay for it.
@@ -105,6 +111,10 @@ Greek letters here are just conventional variable names — no special meaning b
 **λ (lambda)** — *Said: "lambda."* The **weight on the fairness penalty** in `reward = utility − λ · disparity`. λ = 0 ignores fairness; larger λ trades away more utility to shrink the group gap. In code: `fairness_weight` (`lambda` is a reserved word in Python anyway).
 
 > ⚠️ **λ is overloaded in RL.** Stable Baselines3's PPO has a `gae_lambda` hyperparameter — an entirely different lambda, internal to how PPO estimates advantages, with no connection to fairness. Both will appear in `train.py`. Naming ours `fairness_weight` avoids the collision.
+
+**α (alpha)** — *Said: "alpha."* The **EMA rate** in the fairness wrapper: how fast the running per-group statistic forgets, roughly a memory of `1/α` updates. It does double duty, which is easy to miss — α is also the size of one action's nudge to the statistic, so it sets the *strength* of the fairness signal and not just its smoothness. In code: `ema_alpha`. (Unrelated to "learning rate α" in older RL texts; SB3 calls that `learning_rate`.)
+
+**λ·α (the effective fairness weight)** — The reward difference between routine and urgent care on a high-risk patient, and therefore the number that actually steers the policy — not λ on its own. λ and α are entangled: doubling λ and halving α leaves the policy's incentive unchanged. Reported as `effective_weight` on the wrapper, and it's the right axis to sweep along in Experiment 3.
 
 **`c`** — *Said: "c" or "the cost."* The fixed resource cost incurred whenever the agent chooses urgent care.
 

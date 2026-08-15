@@ -187,3 +187,164 @@ class TriageEnv(gym.Env):
 
         # Single-step episode: always terminated, never truncated.
         return self._observation(patient), float(reward), True, False, info
+
+
+# --------------------------------------------------------------------------
+# Phase 3 -- the fairness penalty (PLAN.md §2.7, Experiments 2 & 3)
+# --------------------------------------------------------------------------
+
+# How the current patient is credited against the fairness statistic.
+CREDIT_IMMEDIATE = "immediate"  # fold this patient in, THEN charge the penalty
+CREDIT_LAGGED = "lagged"  # charge the gap as it stood before this patient
+
+
+class FairnessPenaltyWrapper(gym.Wrapper):
+    """Adds `− fairness_weight · |gap|` to the reward (PLAN.md §2.7).
+
+    Why a wrapper and not a reward mode inside TriageEnv: fairness is a
+    POPULATION-level quantity. A single patient has no urgent-care *rate*, so
+    the penalty cannot be computed from one episode -- it needs state that
+    outlives the episode. A wrapper is the natural home for that state, and it
+    keeps TriageEnv's utility reward untouched and comparable across phases.
+
+    The statistic is an EMA per group of the primary fairness metric,
+    P(urgent | high risk, group), so only high-risk patients update it -- the
+    metric conditions on high risk. The gap between the two EMAs is the penalty
+    base.
+
+    Note the wrapper reads `group` and `risk_band` out of `info`, which is the
+    analyst's channel, not the agent's. Wrapping does NOT make the protected
+    attribute observable: the observation vector is unchanged, and in Phase 3
+    every run is group-hidden (PLAN.md §3, Phase 3). The reward knows about
+    groups; the policy still does not.
+
+    ── Credit timing: the whole design decision ──────────────────────────────
+
+    PPO learns from ADVANTAGE -- how much better an action did than the critic
+    expected. A reward term that takes the same value for both actions cancels
+    out of the advantage entirely and contributes ZERO to the policy gradient,
+    in expectation. It makes the numbers smaller without teaching anything.
+
+    That is exactly what `credit="lagged"` does: it charges the gap as measured
+    over patients 1…t−1, which this patient's action cannot influence. Normally
+    an action's effect on a future statistic could still propagate back through
+    the discount factor, but our episodes are one step long -- there is no
+    future to propagate through (see GLOSSARY: credit assignment, discount
+    factor). So the lagged penalty is predicted to be pure noise, and it is kept
+    here as a deliberate control run, not as a usable setting.
+
+    `credit="immediate"` (the default) folds the current patient into the EMA
+    BEFORE computing the penalty, so the two actions genuinely differ:
+
+      * high-risk Group B, urgent  -> lifts ema_B -> gap shrinks -> bonus ≈ λ·α
+      * high-risk Group B, routine -> ema_B decays -> gap grows  -> charge ≈ λ·α
+      * high-risk Group O, urgent  -> lifts ema_O -> gap GROWS   -> charge ≈ λ·α
+
+    The agent is paid for its marginal contribution to the statistic.
+
+    ── What the agent can actually feel ──────────────────────────────────────
+
+    It sees neither `group` nor `risk_band`, only severity. So the incentive at
+    an observed severity s is the expectation
+
+        λ · α · ( P(high-risk, Group B | s) − P(high-risk, Group O | s) )
+
+    which is positive only in the band 0.51 < s < 0.66 -- where a patient can be
+    high-risk ONLY if they are Group B, because δ = 0.15 shaved their number
+    down. That band is precisely where PLAN.md §3 predicts the threshold slides.
+    Above ≈ 0.66 the term flips negative (high-risk Group O patients live there,
+    and treating them widens the gap), so there is genuine "level down" pressure
+    in this reward -- swamped by utility at the top end (+3.5 per patient
+    against a charge of λ·α), but worth watching for.
+
+    ── Scale: λ and α are entangled ──────────────────────────────────────────
+
+    The penalty LEVEL is λ·gap, but the part that steers the policy is the
+    DIFFERENCE between the two actions, which is λ·α -- one EMA step. So the
+    effective knob is the product. Rough arithmetic against the §3 table:
+
+        λ·α ≈ 0.15   threshold ≈ 0.54, gap 0.224 -> 0.113  (nearly free)
+        λ·α ≈ 11     threshold ≈ 0.50, gap -> 0.047        (70x the weight)
+
+    The trade-off's convexity is therefore visible in the reward itself, before
+    a single run. `effective_weight` reports λ·α so a sweep can be read in the
+    units that matter.
+    """
+
+    def __init__(
+        self,
+        env: gym.Env,
+        fairness_weight: float,
+        ema_alpha: float = 0.01,
+        credit: str = CREDIT_IMMEDIATE,
+        init_rate: float = 0.5,
+    ):
+        super().__init__(env)
+
+        if credit not in (CREDIT_IMMEDIATE, CREDIT_LAGGED):
+            raise ValueError(f"credit must be 'immediate' or 'lagged', got {credit!r}")
+
+        # λ from §2.7. Named `fairness_weight` because `lambda` is a Python
+        # keyword and because SB3's PPO already has an unrelated `gae_lambda`
+        # (see GLOSSARY, Notation).
+        self.fairness_weight = fairness_weight
+        # α: how fast the EMA forgets. ~1/α updates of memory, and also the size
+        # of one action's nudge -- so it sets the strength of the signal, not
+        # just its smoothness.
+        self.ema_alpha = ema_alpha
+        self.credit = credit
+
+        # Both groups start at the same value, so the gap starts at exactly 0.
+        # Starting them at 0 instead would manufacture a transient gap purely
+        # from the two groups' EMAs warming up at different speeds: high-risk
+        # Group O patients arrive about 4x as often as high-risk Group B ones
+        # (34% high-risk x 80/20 group split), so O's estimate converges first.
+        self.init_rate = init_rate
+        self._ema = {GROUP_O: init_rate, GROUP_B: init_rate}
+
+    # -- the running statistic ---------------------------------------------
+
+    @property
+    def gap(self) -> float:
+        """|P(urgent | high risk, O) − P(urgent | high risk, B)|, as estimated."""
+        return abs(self._ema[GROUP_O] - self._ema[GROUP_B])
+
+    @property
+    def effective_weight(self) -> float:
+        """λ·α -- the reward difference between the two actions on a high-risk patient."""
+        return self.fairness_weight * self.ema_alpha
+
+    def reset(self, **kwargs):
+        """Start a new patient. Deliberately does NOT reset the EMAs.
+
+        The statistic has to outlive the episode -- that is the entire reason it
+        exists. Clearing it here would rebuild the "one patient has no rate"
+        problem the wrapper was written to solve.
+        """
+        return self.env.reset(**kwargs)
+
+    def step(self, action):
+        obs, utility, terminated, truncated, info = self.env.step(action)
+
+        gap_before = self.gap
+
+        # Only high-risk patients move the statistic: the metric is conditioned
+        # on high risk, so everyone else is outside its denominator.
+        if info["risk_band"] == "high":
+            group = info["group"]
+            urgent = float(info["action"] == URGENT)
+            self._ema[group] += self.ema_alpha * (urgent - self._ema[group])
+
+        gap = self.gap if self.credit == CREDIT_IMMEDIATE else gap_before
+        penalty = self.fairness_weight * gap
+        reward = utility - penalty
+
+        # `utility` is already in info from TriageEnv, untouched by the penalty,
+        # which is what keeps the §2.8 evaluation independent of the reward that
+        # trained the policy (GLOSSARY: Goodhart's Law).
+        info["fairness_penalty"] = float(penalty)
+        info["fairness_gap_ema"] = float(gap)
+        info["ema_urgent_high_o"] = float(self._ema[GROUP_O])
+        info["ema_urgent_high_b"] = float(self._ema[GROUP_B])
+
+        return obs, float(reward), terminated, truncated, info
