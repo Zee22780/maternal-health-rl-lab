@@ -69,7 +69,7 @@ class TriageEnv(gym.Env):
         bias_strength: float = 0.15,
         urgent_cost: float = 2.0,
         noise_std: float = 0.05,
-        group_b_prob: float = 0.5,
+        group_b_prob: float = 0.2,
         preexisting_prob: float = 0.2,
         observe_group: bool = False,
         benefit_no_complication: float = 1.0,
@@ -82,6 +82,15 @@ class TriageEnv(gym.Env):
         # c from §2.6. Tuned so the optimal policy is "urgent iff high risk".
         self.urgent_cost = urgent_cost
         self.noise_std = noise_std
+        # Group B is a MINORITY (§2.2). This is not cosmetic: at group_b_prob =
+        # 0.5 a group-blind agent hedges -- it sends the whole 0.51-0.66 severity
+        # band to urgent care, because half of those patients might be Group B
+        # and high-risk, and missing one costs 5.5 against 2.0 for an unneeded
+        # urgent visit. That closes most of the fairness gap for free (measured:
+        # 0.063) and leaves the fairness penalty nothing to do. When Group B is
+        # a fifth of patients the hedge stops paying, and a single
+        # majority-calibrated threshold under-serves them -- which is the
+        # real-world mechanism this project is about.
         self.group_b_prob = group_b_prob
         self.preexisting_prob = preexisting_prob
         self.observe_group = observe_group

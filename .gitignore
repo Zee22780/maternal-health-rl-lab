@@ -28,3 +28,5 @@ build/
 results/models/
 results/tensorboard/
 *.zip
+results/*.monitor.csv
+results/**/*.monitor.csv
