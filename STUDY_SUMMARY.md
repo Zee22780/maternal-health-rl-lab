@@ -438,6 +438,90 @@ intervention available. Breaks the Charter's two-action constraint, so V2 scope.
 
 ---
 
+## The mathematics underneath
+
+Named here because almost none of it is reinforcement learning. The RL was the
+wrapper around the decisions; the decisions were older than that.
+
+### Decision theory — expected utility under asymmetric loss
+
+The one that matters most. Every interesting number in this project came from
+one rule: **act when the expected gain beats the expected loss.**
+
+```
+act when   P(good case) · gain  >  P(bad case) · loss
+```
+
+Urgent care is worth `+3.50` on a high-risk patient and `−0.90` on a medium
+one, so the agent should treat whenever `P(high) > 0.90 / 4.40 = 0.205`. The
+**loss is asymmetric** — missing a sick patient costs roughly four times an
+unnecessary referral — which is exactly why the learned cut sits at 0.585
+rather than at the 0.66 where "high risk" actually begins. Four false alarms
+are worth one catch.
+
+> `c/H = 0.182` is a decision-theoretic constant and a moral claim at the same
+> time. It asserts that an unnecessary urgent referral is 18% as bad as a missed
+> high-risk pregnancy.
+
+### Probability
+
+Underneath the above.
+
+- **Conditional probability.** `P(urgent | high risk, group)` is the whole
+  fairness metric, and the bar is why *"of the high-risk patients"* can never be
+  dropped from a sentence describing it.
+- **Distributions.** `true_risk ~ Uniform(0, 1)`, `noise ~ Normal(0, 0.05)`.
+- **Inference.** Asking *"given a chart reading of 0.57, how likely is this
+  patient high-risk?"* is reasoning backwards from an observation to a hidden
+  cause — Bayesian inference, informally. That question is what locates the
+  threshold.
+
+### Statistics — experimental design
+
+Where the project's sharpest methodological lesson lives. Three seeds rather
+than one; separating **sampling error** (≈0.005) from **training variance**
+(10× larger); recognising that the error bar at λ·α = 3 was not a spread but a
+**bimodal distribution** with the seeds disagreeing about direction.
+
+> *I was measuring the error bar that was easy to compute instead of the one
+> that mattered* is a statistics lesson, not an RL one.
+
+### Optimisation
+
+The oracle is a brute-force search over one parameter. PPO is gradient-based
+optimisation. And the λ·α = 3–5 trap basin is a **local optimum** — every small
+step looks like an improvement while the global outcome gets worse.
+
+### Mechanism design (game theory)
+
+The least obvious fit and arguably the most accurate one. Mechanism design asks:
+*how do you build an incentive so that a self-interested agent does what you
+actually want?*
+
+Paying the agent its **marginal contribution** to a population statistic — the
+credit-timing fix — is a standard move in that field. And Goodhart's Law is a
+mechanism-design failure: the incentive was satisfied exactly and the goal was
+not met. λ·α = 20 is that failure in its cleanest form.
+
+### Signal processing
+
+The per-group EMA is an **exponentially weighted moving average**, which is a
+first-order low-pass filter; α sets how fast it forgets. Shallow here, but worth
+knowing the proper name.
+
+### One precise term: this is a contextual bandit, not an MDP
+
+Reinforcement learning is formally built on **Markov decision processes**. But
+episodes here are a single step — no state transitions, no future for credit to
+propagate through. That is not an MDP. It is a **contextual bandit**: observe a
+context, take one action, receive one reward, done.
+
+> Saying so is the compact way to state the simplification: **a contextual
+> bandit isolates reward design from credit assignment**, which is the entire
+> reason every result here is attributable to the reward.
+
+---
+
 *See `README.md` for figures, the environment specification, limitations, V2
 plans, and how to reproduce all of it. `GLOSSARY.md` defines every RL and
 fairness term used here in plain language.*
