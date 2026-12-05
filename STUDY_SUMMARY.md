@@ -106,6 +106,16 @@ Three experiments:
 2. Add a fairness penalty to the reward (`utility − λ·|gap|`) — does it help?
 3. Turn the penalty up — what breaks?
 
+**Why a fairness penalty at all, when the signal is what's broken?** Fixing the
+signal is the better fix, and the Levers section below says so — the strongest
+result there needs no fairness term. I ran the penalty anyway because reward
+design is this project's subject, because it is the fix real teams reach for
+when the data can't be recalibrated, and because a team looking at a disparity
+usually doesn't know why it's there. **You can make the gap go away without ever
+figuring out what caused it.** That's why this approach is popular, and it's why
+it can look like it worked when it didn't. Running it is what turns a suspicion
+into something I can show.
+
 ---
 
 ## What it found

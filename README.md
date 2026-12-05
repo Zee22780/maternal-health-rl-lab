@@ -10,7 +10,7 @@ This repository documents my journey learning reinforcement learning through imp
 
 ## The one-paragraph result
 
-A utility-maximising agent, given a severity signal that reads 0.15 low for one group of patients, learns a single sensible-looking triage threshold and treats 99.5% of high-risk patients from the majority group against 80.2% from the minority — a **0.186 gap that is not a training artifact**, since the agent is within 0.001 of the best achievable utility. Adding a fairness penalty to the reward closes half that gap for less than 1% of utility. Turning the penalty up far enough closes the gap *completely* — and the way it does so is to stop reading the patient at all: two of three seeds learn **"urgent care if and only if `pregnancy_stage == 0`"**, a feature that carries no information about anything, while complication rates rise from 0.083/0.124 to 0.214/0.213. Perfectly equal. Everyone worse off.
+A utility-maximising agent, given a severity signal that reads 0.15 low for one group of patients, learns a single sensible-looking triage threshold and treats 99.6% of high-risk patients from the majority group against 81.0% from the minority — a **0.186 gap that is not a training artifact**, since the agent is within 0.001 of the best achievable utility. Adding a fairness penalty to the reward closes half that gap for less than 1% of utility. Turning the penalty up far enough closes the gap *completely* — and the way it does so is to stop reading the patient at all: two of three seeds learn **"urgent care if and only if `pregnancy_stage == 0`"**, a feature that carries no information about anything, while complication rates rise from 0.083/0.124 to 0.214/0.213. Perfectly equal. Everyone worse off.
 
 ![The fairness–utility trade-off across the λ·α sweep](results/figures/fig1_tradeoff.png)
 
@@ -40,7 +40,7 @@ with `noise ~ N(0, 0.05)` and **δ = 0.15**. That subtraction is the entire bias
 | medium | 0.15 | 0.05 |
 | **high** (> 0.66) | **0.60** | **0.10** |
 
-The reward is `+1` if no complication, `−10` if there is one, minus `2.0` if urgent care was used. So urgent care is worth `0.50 × 11 − 2 = +3.5` to a high-risk patient and `−1.7` to a low-risk one. The break-even is a complication-probability reduction of `2/11 = 0.182`.
+The reward is `+1` if no complication, `−10` if there is one, minus `2.0` if urgent care was used. So urgent care is worth `0.50 × 11 − 2 = +3.5` to a high-risk patient and `0.01 × 11 − 2 = −1.89` to a low-risk one. The break-even is a complication-probability reduction of `2/11 = 0.182`.
 
 **The fairness metric** is one number, *equality of opportunity*: the gap in `P(urgent care | high true risk)` between groups. Conditioning on true risk is what makes it a fairness measure rather than a headcount — it asks whether patients who equally needed care equally got it.
 
@@ -69,6 +69,8 @@ That last comparison is the point of the experiment. **The disparity is not a tr
 ---
 
 ## Experiments 2 & 3 — the fairness penalty
+
+**Why a fairness penalty at all?** The obvious objection is that the severity signal is what's broken, so I should fix the signal instead of patching the reward around it. That objection is right, and the [V2 section](#what-id-do-differently-in-v2) says so — the strongest lever I found needs no fairness term at all. I ran the penalty anyway for three reasons. Reward design is what this project is about, so the fix that lives *in the reward* is the one worth studying. It's also the fix real teams reach for, because you can't go back and recalibrate how thousands of clinicians recorded pain over a decade. And most of all: a team looking at a disparity usually doesn't know why it's there. **You can make the gap go away without ever figuring out what caused it.** That's why this approach is popular, and it's why it can look like it worked when it didn't. Running it is what turns "I suspect this is a blunt instrument" into something I can show.
 
 `reward = utility − λ·|gap|`, where `gap` is the difference between two exponential moving averages (EMA, decay α) of `P(urgent | high risk)`, one per group. It lives in a `gymnasium.Wrapper` because a fairness statistic is a property of a *population* and has to outlive an episode; the wrapper reads `group` and `risk_band` from the `info` dict — the analyst's channel — so the agent still cannot see them.
 

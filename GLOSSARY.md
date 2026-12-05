@@ -26,6 +26,12 @@ A living glossary of RL/ML terms as they come up in this project. Definitions ar
 
 **Reward / reward function** — The numeric score the environment hands back after each action; the rulebook that defines "good behavior." The agent optimizes *exactly* what the reward says, not what we meant — which is the entire point of this project: we'll change the reward function and watch the learned behavior change.
 
+**Utility** — The score from patient outcomes and resource use alone: `+1` if no complication, `−10` if there is one, minus `2.0` whenever urgent care was chosen. **Utility is the entire reward in Experiment 1**, and the un-shaped part of it in Experiments 2–3 (`reward = utility − λ·disparity`) — so "reward" and "utility" are the same number until a fairness term exists, and diverge once one does. Reported per patient, averaged over the evaluation run.
+
+Three things about it are easy to get wrong. *It is almost always negative*, because some patients have complications whichever action you pick — so the scale reads "closer to zero is better," not "positive is good" (the utility-only agent averages −0.785; the λ·α = 20 collapse averages −1.802). *Its constants are moral claims, not measurements* — `−10` against `+1` asserts that a complication is ten times as bad as a healthy outcome is good, and in the end only the ratio `c/H` matters (see break-even Δp). *It is always evaluated on an unwrapped environment*, so the number used to judge a policy is never the number that trained it.
+
+Worked through, on a high-risk patient: routine care scores `0.4×(+1) + 0.6×(−10) = −5.6`, urgent care scores `0.9×(+1) + 0.1×(−10) − 2 = −2.1`. That 3.5-point difference is the entire reason a severity threshold exists.
+
 **Policy** — The agent's decision-making strategy: a mapping from observations to actions (possibly with randomness). "Training an agent" really means "improving its policy." The end product of each experiment is a learned policy we can inspect.
 
 **Baseline (policy)** — A simple reference strategy used for comparison, e.g. a random policy (flip a coin) or "always choose routine." If the trained agent can't beat these, training isn't working.
